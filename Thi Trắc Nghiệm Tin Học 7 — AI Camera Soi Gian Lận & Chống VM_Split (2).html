@@ -1,0 +1,2183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thi Trắc Nghiệm Tin Học 7 — AI Camera Soi Gian Lận &amp; Chống VM/Split</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    :root {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    .exam-locked {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    .privacy-blur #exam-main-area {
+      filter: blur(20px);
+      pointer-events: none;
+      transition: filter 0.1s ease;
+    }
+
+    #watermark-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      overflow: hidden;
+      opacity: 0.065;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4rem 2rem;
+      padding: 2rem;
+      align-content: space-around;
+      justify-items: center;
+    }
+
+    .watermark-item {
+      transform: rotate(-28deg);
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: 0.06em;
+      color: #0f172a;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.5); }
+      50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+    }
+
+    .danger-pulse {
+      animation: pulseRed 1.4s infinite;
+    }
+
+    .option-card {
+      transition: all 0.16s ease;
+    }
+
+    .option-card:hover {
+      transform: translateY(-1px);
+    }
+
+    @media print {
+      body.exam-locked * {
+        display: none !important;
+      }
+      body.exam-locked::after {
+        content: "HỆ THỐNG CHỐNG GIAN LẬN: KHÔNG ĐƯỢC PHÉP IN ĐỀ THI!";
+        display: block;
+        font-size: 28px;
+        font-weight: 800;
+        color: #dc2626;
+        text-align: center;
+        padding: 80px 20px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Watermark động -->
+  <div id="watermark-layer" class="hidden" aria-hidden="true"></div>
+
+  <!-- Thanh cảnh báo nổi khi chuột rời khỏi khung làm bài -->
+  <div id="mouse-leave-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl bg-red-600 text-white px-5 py-3 rounded-2xl shadow-2xl border-2 border-red-300 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 text-sm font-bold">
+      <i data-lucide="mouse-pointer-click" class="w-5 h-5 shrink-0 animate-bounce"></i>
+      <span>CHUỘT ĐÃ RỜI KHỎI VÙNG THI! Quay lại ngay trước khi bị phạt:</span>
+    </div>
+    <span id="mouse-leave-countdown" class="px-2.5 py-1 rounded-lg bg-white text-red-700 font-mono font-black text-base shrink-0">3s</span>
+  </div>
+
+  <!-- Toast thông báo nhỏ -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- =========================================================
+       MÀN HÌNH 1: PHÒNG CHỜ, QUÉT MÁY ẢO, BẬT AI CAMERA & KHAI BÁO
+  ========================================================== -->
+  <section id="screen-start" class="min-h-screen flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <!-- Header Banner -->
+      <div class="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white px-6 py-7 sm:px-8">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-red-500/25 text-red-200 border border-red-400/40">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+            SIÊU CHỐNG GIAN LẬN — AI CAMERA + ANTI-VM + ANTI-SPLIT
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+            40 Câu — Xáo Câu &amp; Xáo Đáp Án
+          </span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          Ôn Tập Cuối HKI — Tin Học 7
+        </h1>
+        <p class="text-slate-300 text-sm sm:text-base mt-1.5">
+          Giám sát 9 lớp tích hợp AI Camera (TensorFlow COCO-SSD) soi điện thoại chụp lén, che ống kính, người nhắc bài, chống máy ảo/Sandbox và chia đôi màn hình.
+        </p>
+      </div>
+
+      <div class="p-6 sm:p-8 space-y-5">
+        <!-- Bảng Quét Môi Trường & AI Camera -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- Quét thiết bị / VM -->
+          <div id="env-scan-box" class="rounded-xl border p-4 bg-slate-50 border-slate-200">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-slate-800">
+                <i data-lucide="cpu" class="w-4 h-4 text-indigo-600"></i>
+                <span>Quét thiết bị (VM / Đa màn hình)</span>
+              </div>
+              <span id="env-status-pill" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">
+                Đang quét...
+              </span>
+            </div>
+            <div id="env-details" class="space-y-1 text-xs text-slate-600"></div>
+          </div>
+
+          <!-- Kiểm tra Camera & AI Soi Điện Thoại -->
+          <div id="cam-setup-box" class="rounded-xl border p-4 bg-indigo-50/60 border-indigo-200 flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-indigo-950">
+                  <i data-lucide="camera" class="w-4 h-4 text-indigo-600"></i>
+                  <span>AI Camera Soi Gian Lận</span>
+                </div>
+                <span id="ai-model-pill" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">
+                  Chưa bật
+                </span>
+              </div>
+              <p id="cam-setup-status" class="text-xs text-slate-600 leading-relaxed">
+                Bật Camera trước để AI nhận diện <strong>điện thoại chụp lén</strong>, <strong>che ống kính</strong>, <strong>rời ghế</strong> hoặc <strong>2 người</strong>.
+              </p>
+            </div>
+            <button id="btn-test-camera" type="button"
+              class="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="video" class="w-3.5 h-3.5"></i>
+              <span>Bật Camera &amp; Nạp AI Soi Ngay</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cảnh báo quy chế -->
+        <div class="rounded-xl bg-red-50 border border-red-200 p-4">
+          <div class="flex items-start gap-3">
+            <div class="p-2 rounded-lg bg-red-100 text-red-700 shrink-0">
+              <i data-lucide="siren" class="w-5 h-5"></i>
+            </div>
+            <div class="text-xs sm:text-sm text-red-950 space-y-1">
+              <h2 class="font-bold text-red-800 text-sm sm:text-base">9 Lớp khóa chống gian lận đang kích hoạt</h2>
+              <ul class="list-disc pl-4 space-y-0.5 text-red-900/90">
+                <li><strong>AI Camera Soi Điện Thoại (COCO-SSD):</strong> Phát hiện giơ điện thoại khác chụp lén, che camera tối đen, rời khỏi chỗ hoặc có người thứ 2 👉 <strong>Chụp ảnh bằng chứng &amp; phạt ngay</strong>.</li>
+                <li><strong>Chặn Sandbox / Máy ảo &amp; Đa màn hình:</strong> Nhận diện GPU ảo hóa (VMware, VirtualBox, Windows Sandbox, SwiftShader) và màn hình phụ.</li>
+                <li><strong>Khóa chia đôi màn hình (&lt;85%) &amp; Bẫy chuột rời khung (3s):</strong> Che đen/mờ đề tức thì khi thu nhỏ cửa sổ hoặc đưa chuột ra ngoài.</li>
+                <li><strong>Khóa Tab, Fullscreen, Copy, F12, PrintScreen &amp; Thi tốc độ:</strong> Vượt ngưỡng vi phạm lập tức khóa đề, chấm điểm kèm biên bản ảnh.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Form thông tin thí sinh -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="input-name" class="block text-sm font-semibold text-slate-700 mb-1.5">
+              Họ và tên thí sinh <span class="text-red-500">*</span>
+            </label>
+            <input id="input-name" type="text" placeholder="Ví dụ: Nguyễn Văn An"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 text-sm transition">
+          </div>
+          <div>
+            <label for="input-class" class="block text-sm font-semibold text-slate-700 mb-1.5">
+              Lớp <span class="text-red-500">*</span>
+            </label>
+            <input id="input-class" type="text" placeholder="Ví dụ: 7A1"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 text-sm transition">
+          </div>
+          <div>
+            <label for="select-duration" class="block text-sm font-semibold text-slate-700 mb-1.5">
+              Chế độ thời gian làm bài
+            </label>
+            <select id="select-duration"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 text-sm">
+              <option value="total-45">Tiêu chuẩn — 45 phút (tự do chuyển câu)</option>
+              <option value="total-30">Nhanh — 30 phút (tự do chuyển câu)</option>
+              <option value="perq-25" selected>Siêu gắt — 25 giây/câu (cấm quay lại câu cũ)</option>
+              <option value="perq-15">Cực tốc — 15 giây/câu (chống tra Google/AI)</option>
+            </select>
+          </div>
+          <div>
+            <label for="select-max-violations" class="block text-sm font-semibold text-slate-700 mb-1.5">
+              Mức độ phạt gian lận
+            </label>
+            <select id="select-max-violations"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 text-sm">
+              <option value="1">Cực gắt — 1 lần vi phạm thu bài ngay</option>
+              <option value="3" selected>Nghiêm ngặt — 3 lần vi phạm thu bài</option>
+              <option value="5">Cảnh cáo — 5 lần vi phạm thu bài</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4 Tùy chọn nâng cao chống gian lận -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs font-semibold text-slate-700">
+            <input id="opt-ai-camera" type="checkbox" checked class="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-slate-300">
+            <span>Bắt buộc AI Camera soi điện thoại / che ống kính</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs font-semibold text-slate-700">
+            <input id="opt-block-vm" type="checkbox" checked class="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-slate-300">
+            <span>Cấm tuyệt đối Máy ảo / Sandbox</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs font-semibold text-slate-700">
+            <input id="opt-anti-split" type="checkbox" checked class="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-slate-300">
+            <span>Khóa chia đôi màn hình (&lt;85%)</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs font-semibold text-slate-700">
+            <input id="opt-mouse-trap" type="checkbox" checked class="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-slate-300">
+            <span>Bẫy chuột rời khung (3s phạt)</span>
+          </label>
+        </div>
+
+        <p id="start-error" class="hidden text-sm font-semibold text-red-600 flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span>Vui lòng nhập đầy đủ Họ và tên và Lớp trước khi bắt đầu.</span>
+        </p>
+
+        <!-- Xác nhận cam kết -->
+        <label class="flex items-start gap-3 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 cursor-pointer select-none">
+          <input id="check-pledge" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+          <span class="text-sm text-slate-800">
+            Tôi cam kết làm bài trung thực trên máy thật, bật Camera giám sát AI, không dùng điện thoại thứ 2, không chia đôi màn hình hay dùng Sandbox/VM.
+          </span>
+        </label>
+
+        <button id="btn-start-exam" type="button"
+          class="w-full py-3.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-base shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition">
+          <i data-lucide="lock" class="w-5 h-5"></i>
+          <span>Bắt Đầu Làm Bài &amp; Kích Hoạt Giám Sát</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       MÀN HÌNH 2: PHÒNG THI ĐANG GIÁM SÁT
+  ========================================================== -->
+  <section id="screen-exam" class="hidden min-h-screen flex flex-col">
+    <!-- Sticky Header -->
+    <header class="sticky top-0 z-20 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold truncate" id="hdr-student">Thí sinh</div>
+            <div class="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+              <span id="hdr-exam-code">Mã đề: #000</span>
+              <span id="hdr-ai-live" class="text-emerald-400 inline-flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                Giám sát 9 lớp
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div id="hdr-violation-badge"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs sm:text-sm font-semibold">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
+            <span>Vi phạm: <strong id="hdr-violations" class="text-amber-300">0/3</strong></span>
+          </div>
+
+          <div id="hdr-timer-box"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-950 border border-indigo-700 text-sm sm:text-base font-mono font-bold text-indigo-100">
+            <i data-lucide="clock" class="w-4 h-4 text-indigo-300"></i>
+            <span id="hdr-timer">45:00</span>
+          </div>
+
+          <button id="btn-toggle-sound" type="button" title="Bật/tắt còi cảnh báo"
+            class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i id="icon-sound" data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+
+          <button id="btn-open-submit" type="button"
+            class="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow transition">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>Nộp bài</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="w-full h-1.5 bg-slate-800">
+        <div id="hdr-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main id="exam-main-area" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Cột trái: Câu hỏi hiện tại -->
+      <div class="lg:col-span-8 space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-7">
+          <!-- Thanh đếm ngược từng câu -->
+          <div id="perq-timer-wrap" class="hidden mb-5">
+            <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+              <span class="text-red-700 flex items-center gap-1">
+                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                <span>CHẾ ĐỘ TỐC ĐỘ — Cấm quay lại câu cũ</span>
+              </span>
+              <span id="perq-timer-text" class="font-mono text-sm px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">25s</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div id="perq-timer-bar" class="h-full bg-indigo-600 transition-all duration-1000 linear" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <span id="q-number-badge" class="px-3 py-1 rounded-lg bg-indigo-600 text-white font-bold text-sm">
+                Câu 1 / 40
+              </span>
+              <span id="q-status-pill" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">
+                Chưa trả lời
+              </span>
+            </div>
+            <button id="btn-flag-question" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300 text-xs font-semibold transition">
+              <i data-lucide="flag" class="w-3.5 h-3.5"></i>
+              <span id="flag-btn-text">Đánh dấu xem lại</span>
+            </button>
+          </div>
+
+          <h2 id="q-text" class="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed mb-6">
+            Đang tải câu hỏi...
+          </h2>
+
+          <div id="q-options" class="space-y-3"></div>
+
+          <div class="mt-7 pt-5 border-t border-slate-100 flex items-center justify-between gap-3">
+            <button id="btn-prev-q" type="button"
+              class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold text-sm flex items-center gap-1.5 transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              <span>Câu trước</span>
+            </button>
+
+            <span class="text-xs text-slate-400 hidden sm:inline">
+              Phím <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono">1-4</kbd> chọn đáp án • <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono">→</kbd> câu tiếp
+            </span>
+
+            <button id="btn-next-q" type="button"
+              class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center gap-1.5 transition">
+              <span>Câu tiếp</span>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="fullscreen-banner" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900">
+          <div class="flex items-center gap-2">
+            <i data-lucide="maximize" class="w-4 h-4 text-amber-600 shrink-0"></i>
+            <span>Khuyến nghị bật <strong>Toàn màn hình</strong> để tránh vô tình đưa chuột ra ngoài bị tính vi phạm.</span>
+          </div>
+          <button id="btn-enter-fullscreen" type="button"
+            class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition">
+            Bật Toàn Màn Hình
+          </button>
+        </div>
+      </div>
+
+      <!-- Cột phải: Camera AI + Lưới câu hỏi + Nhật ký -->
+      <aside class="lg:col-span-4 space-y-4">
+        <!-- Khung Camera Giám Sát AI -->
+        <div id="cam-live-card" class="hidden bg-slate-900 rounded-2xl shadow-md border border-slate-700 overflow-hidden text-white">
+          <div class="px-3.5 py-2 bg-slate-950 flex items-center justify-between text-xs font-bold">
+            <span class="flex items-center gap-1.5 text-red-400">
+              <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+              AI CAMERA ĐANG SOI
+            </span>
+            <span id="cam-ai-status" class="text-emerald-400 font-semibold">Khởi tạo...</span>
+          </div>
+          <div class="relative w-full aspect-video bg-black overflow-hidden">
+            <video id="proctor-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <canvas id="proctor-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+          </div>
+          <div id="cam-metrics-bar" class="px-3.5 py-2 text-[11px] text-slate-300 flex items-center justify-between bg-slate-900/90 border-t border-slate-800">
+            <span>Người: <strong id="cam-person-cnt" class="text-white">-</strong></span>
+            <span>Điện thoại: <strong id="cam-phone-cnt" class="text-emerald-400">0</strong></span>
+            <span>Ánh sáng: <strong id="cam-luma" class="text-white">-</strong></span>
+          </div>
+        </div>
+
+        <!-- Lưới 40 câu -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+              <i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i>
+              <span>Danh sách câu hỏi</span>
+            </h3>
+            <span id="sidebar-answered-count" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
+              0 / 40 đã làm
+            </span>
+          </div>
+
+          <div id="question-grid" class="grid grid-cols-8 sm:grid-cols-10 lg:grid-cols-8 gap-1.5 mb-4"></div>
+
+          <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded bg-indigo-600 inline-block"></span>
+              <span>Đã trả lời</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded bg-slate-100 border border-slate-300 inline-block"></span>
+              <span>Chưa trả lời</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded bg-amber-400 inline-block"></span>
+              <span>Xem lại</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded ring-2 ring-slate-900 bg-white inline-block"></span>
+              <span>Đang mở</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hộp nhật ký chống gian lận -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+              <i data-lucide="eye" class="w-4 h-4 text-red-600"></i>
+              <span>Nhật ký giám sát</span>
+            </h3>
+            <span class="text-[11px] font-semibold text-slate-400 uppercase">Thời gian thực</span>
+          </div>
+          <div id="live-audit-log" class="text-xs space-y-1.5 max-h-40 overflow-y-auto pr-1">
+            <div class="text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-2 flex items-center gap-1.5">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>Chưa ghi nhận hành vi bất thường nào.</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- =========================================================
+       MÀN HÌNH 3: KẾT QUẢ, ẢNH BẰNG CHỨNG & XEM LẠI CHI TIẾT
+  ========================================================== -->
+  <section id="screen-result" class="hidden min-h-screen py-6 px-3 sm:px-6">
+    <div class="max-w-5xl mx-auto space-y-6">
+      <div class="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+        <div id="res-banner" class="bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 text-white p-6 sm:p-8">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div id="res-integrity-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-3 bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                <span>BÀI LÀM HỢP LỆ — TRUNG THỰC</span>
+              </div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold">Kết Quả Bài Thi Tin Học 7</h1>
+              <p id="res-student-meta" class="text-slate-300 text-sm mt-1">Thí sinh • Lớp • Mã đề</p>
+            </div>
+
+            <div class="bg-white/10 backdrop-blur border border-white/15 rounded-2xl px-6 py-4 text-center min-w-[150px]">
+              <div class="text-xs uppercase tracking-wider text-slate-300 font-semibold">Điểm số</div>
+              <div id="res-score" class="text-4xl sm:text-5xl font-black text-white mt-0.5">0.00</div>
+              <div id="res-rank" class="text-xs font-bold text-indigo-200 mt-1">Xếp loại</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-b border-slate-100">
+          <div class="p-4 sm:p-5 text-center">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Câu đúng</div>
+            <div id="res-correct" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+          </div>
+          <div class="p-4 sm:p-5 text-center">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Câu sai</div>
+            <div id="res-wrong" class="text-2xl font-extrabold text-red-600 mt-1">0</div>
+          </div>
+          <div class="p-4 sm:p-5 text-center">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Bỏ trống</div>
+            <div id="res-unanswered" class="text-2xl font-extrabold text-slate-500 mt-1">0</div>
+          </div>
+          <div class="p-4 sm:p-5 text-center">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Thời gian làm</div>
+            <div id="res-time-spent" class="text-2xl font-extrabold text-indigo-600 mt-1">00:00</div>
+          </div>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-5">
+          <div>
+            <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1.5">
+              <span>Tỉ lệ hoàn thành chính xác</span>
+              <span id="res-accuracy-pct">0%</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex">
+              <div id="bar-correct" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+              <div id="bar-wrong" class="bg-red-500 h-full transition-all duration-500" style="width: 0%"></div>
+              <div id="bar-unanswered" class="bg-slate-300 h-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Biên bản giám sát + Ảnh bằng chứng AI Camera -->
+          <div id="res-audit-box" class="rounded-xl border p-4 bg-slate-50 border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="file-warning" class="w-4 h-4 text-slate-600"></i>
+                <span>Biên bản giám sát thiết bị &amp; AI Camera</span>
+              </h3>
+              <span id="res-violation-total" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                0 vi phạm
+              </span>
+            </div>
+            <div id="res-env-summary" class="text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700"></div>
+            <div id="res-audit-list" class="text-xs text-slate-600 space-y-1 max-h-44 overflow-y-auto"></div>
+            <div id="res-snapshots-wrap" class="hidden pt-2 border-t border-red-200">
+              <div class="text-xs font-bold text-red-800 mb-2">Ảnh bằng chứng chụp từ AI Camera khi vi phạm:</div>
+              <div id="res-snapshots-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button id="btn-copy-report" type="button"
+              class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm flex items-center gap-2 transition">
+              <i data-lucide="clipboard-copy" class="w-4 h-4"></i>
+              <span>Sao chép phiếu điểm gửi giáo viên</span>
+            </button>
+
+            <button id="btn-retry-exam" type="button"
+              class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center gap-2 shadow-md shadow-indigo-600/20 transition">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>Làm Đề Mới (Xáo Lại Toàn Bộ)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Khu vực xem lại đáp án -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="list-checks" class="w-5 h-5 text-indigo-600"></i>
+            <span>Chi tiết 40 câu hỏi &amp; Đáp án đúng</span>
+          </h2>
+          <div class="flex flex-wrap gap-1.5" id="review-filters">
+            <button data-filter="all" type="button" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Tất cả (40)</button>
+            <button data-filter="wrong" type="button" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Câu sai</button>
+            <button data-filter="unanswered" type="button" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Bỏ trống</button>
+            <button data-filter="correct" type="button" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Câu đúng</button>
+          </div>
+        </div>
+        <div id="review-list" class="space-y-4"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MÀN CHẮN KHÓA CHIA ĐÔI MÀN HÌNH -->
+  <div id="modal-split-lock" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 text-white rounded-2xl border-2 border-red-500 p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 rounded-2xl bg-red-500/20 text-red-400 flex items-center justify-center mx-auto">
+        <i data-lucide="columns-2" class="w-8 h-8"></i>
+      </div>
+      <h3 class="text-xl font-extrabold text-red-400">PHÁT HIỆN CHIA ĐÔI MÀN HÌNH!</h3>
+      <p id="split-lock-desc" class="text-sm text-slate-300 leading-relaxed">
+        Cửa sổ làm bài đang nhỏ hơn 85% kích thước màn hình. Hệ thống đã khóa kín đề thi để ngăn xem tài liệu song song.
+      </p>
+      <button id="btn-fix-split-fullscreen" type="button"
+        class="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition">
+        <i data-lucide="maximize-2" class="w-4 h-4"></i>
+        <span>Phóng To Toàn Màn Hình Để Mở Khóa Đề</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL CẢNH BÁO GIAN LẬN -->
+  <div id="modal-cheat" class="hidden fixed inset-0 z-50 bg-red-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border-2 border-red-500 overflow-hidden">
+      <div class="bg-red-600 text-white px-6 py-4 flex items-center gap-3">
+        <div class="p-2 rounded-full bg-white/20">
+          <i data-lucide="octagon-alert" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-lg leading-tight">PHÁT HIỆN VI PHẠM QUY CHẾ!</h3>
+          <p id="cheat-counter-text" class="text-xs text-red-100 font-semibold">Cảnh báo lần 1 / 3</p>
+        </div>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-900">
+          <div class="font-bold text-red-700 mb-1">Hành vi vừa ghi nhận:</div>
+          <div id="cheat-reason-text" class="font-medium">Rời khỏi trang làm bài</div>
+        </div>
+        <p class="text-sm text-slate-600 leading-relaxed">
+          Mọi hành động dùng điện thoại chụp lén, che camera, chuyển tab, chia đôi màn hình hay đưa chuột ra ngoài đều bị chụp lại và lưu biên bản. Vượt giới hạn sẽ <strong>tự động thu bài ngay lập tức</strong>.
+        </p>
+        <button id="btn-ack-cheat" type="button" disabled
+          class="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition">
+          Vui lòng đợi (3s)...
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL XÁC NHẬN NỘP BÀI -->
+  <div id="modal-submit" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
+          <i data-lucide="check-square" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-lg text-slate-900">Xác nhận nộp bài?</h3>
+          <p class="text-xs text-slate-500">Sau khi nộp bài, bạn không thể chỉnh sửa đáp án.</p>
+        </div>
+      </div>
+      <div id="submit-summary-box" class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm space-y-1.5"></div>
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="btn-cancel-submit" type="button"
+          class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm transition">
+          Quay lại làm tiếp
+        </button>
+        <button id="btn-confirm-submit" type="button"
+          class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
+          Chốt &amp; Chấm điểm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // DỮ LIỆU GỐC 40 CÂU HỎI ÔN TẬP CUỐI HKI TIN HỌC 7
+    // =========================================================================
+    const QUESTION_BANK = [
+      { id: 1, q: "Trong bảng tính, công thức bắt đầu bằng kí hiệu nào?", opts: ["Dấu +", "Dấu =", "Dấu #", "Dấu $"], ans: 1 },
+      { id: 2, q: "Địa chỉ ô nào dưới đây được viết đúng?", opts: ["3A", "A3", "AA", "3"], ans: 1 },
+      { id: 3, q: "Khi sao chép công thức =A2+B2 từ ô C2 xuống ô C3, công thức trở thành gì?", opts: ["=A2+B2", "=A3+B3", "=A2+B3", "=A3+B2"], ans: 1 },
+      { id: 4, q: "Trong công thức =B2*C2, phép toán được thực hiện là gì?", opts: ["Cộng", "Trừ", "Nhân", "Chia"], ans: 2 },
+      { id: 5, q: "Kết quả của công thức =10+5*2 là bao nhiêu?", opts: ["30", "20", "25", "15"], ans: 1 },
+      { id: 6, q: "Muốn tính tổng các giá trị trong ô B2 đến B6, công thức nào đúng?", opts: ["=B2:B6", "=SUM(B2:B6)", "=ADD(B2:B6)", "=TOTAL(B2;B6)"], ans: 1 },
+      { id: 7, q: "Địa chỉ tuyệt đối trong bảng tính có đặc điểm nào?", opts: ["Không có tên cột", "Có dấu $ trước tên cột và số hàng", "Luôn thay đổi khi sao chép", "Chỉ dùng cho văn bản"], ans: 1 },
+      { id: 8, q: "Công thức =$A$1+B2 được sao chép xuống một hàng sẽ thành công thức nào?", opts: ["=$A$2+B3", "=$A$1+B3", "=A1+B3", "=$A$1+B2"], ans: 1 },
+      { id: 9, q: "Khi nhập công thức sai cú pháp, chương trình bảng tính có thể hiển thị điều gì?", opts: ["Tự sửa mọi lỗi", "Thông báo lỗi hoặc kết quả không đúng", "Tự xóa trang tính", "Tắt máy tính"], ans: 1 },
+      { id: 10, q: "Lợi ích chính của việc sử dụng công thức trong bảng tính là gì?", opts: ["Làm bảng tính có nhiều màu", "Tự động tính toán và cập nhật kết quả khi dữ liệu thay đổi", "Tăng kích thước tệp", "Ẩn dữ liệu"], ans: 1 },
+      { id: 11, q: "Hàm SUM dùng để làm gì?", opts: ["Tính trung bình", "Tìm giá trị lớn nhất", "Tính tổng", "Đếm ô chứa số"], ans: 2 },
+      { id: 12, q: "Hàm AVERAGE dùng để làm gì?", opts: ["Tính giá trị trung bình cộng", "Tính tổng", "Tìm giá trị nhỏ nhất", "Đếm tất cả các ô"], ans: 0 },
+      { id: 13, q: "Hàm MAX trả về kết quả nào?", opts: ["Giá trị nhỏ nhất", "Giá trị lớn nhất", "Tổng các giá trị", "Số ô có dữ liệu"], ans: 1 },
+      { id: 14, q: "Hàm MIN trả về kết quả nào?", opts: ["Giá trị lớn nhất", "Giá trị trung bình", "Giá trị nhỏ nhất", "Tổng các giá trị"], ans: 2 },
+      { id: 15, q: "Hàm COUNT thường dùng để đếm gì?", opts: ["Các ô chứa số", "Các ô được tô màu", "Các hàng bị ẩn", "Các ô trống"], ans: 0 },
+      { id: 16, q: "Công thức nào tính trung bình các ô C2 đến C8?", opts: ["=SUM(C2:C8)", "=AVERAGE(C2:C8)", "=MAX(C2:C8)", "=COUNT(C2:C8)"], ans: 1 },
+      { id: 17, q: "Trong công thức =MAX(D3:D10), phần D3:D10 được gọi là gì?", opts: ["Tên trang tính", "Địa chỉ vùng dữ liệu", "Tên hàm", "Định dạng ô"], ans: 1 },
+      { id: 18, q: "Cách viết hàm nào dưới đây đúng?", opts: ["SUM(B2:B5)", "=SUM(B2:B5)", "SUM=B2:B5", "=B2:B5(SUM)"], ans: 1 },
+      { id: 19, q: "Muốn đếm số ô chứa dữ liệu dạng số trong A1:A10, dùng hàm nào?", opts: ["MIN", "MAX", "COUNT", "AVERAGE"], ans: 2 },
+      { id: 20, q: "Khi dữ liệu trong vùng tính thay đổi, kết quả của hàm thường như thế nào?", opts: ["Tự động cập nhật", "Luôn giữ nguyên", "Bị xóa", "Chuyển thành văn bản"], ans: 0 },
+      { id: 21, q: "Lệnh căn giữa nội dung trong ô có tác dụng gì?", opts: ["Đưa nội dung về giữa ô theo chiều ngang", "Tô màu nền", "Tạo đường viền", "Xóa nội dung"], ans: 0 },
+      { id: 22, q: "Muốn làm chữ trong ô đậm, sử dụng nút lệnh nào?", opts: ["Italic", "Underline", "Bold", "Merge"], ans: 2 },
+      { id: 23, q: "Nút lệnh Italic dùng để làm gì?", opts: ["Gạch chân chữ", "In nghiêng chữ", "In đậm chữ", "Tô màu nền"], ans: 1 },
+      { id: 24, q: "Nút lệnh Underline có chức năng gì?", opts: ["Gạch chân kí tự", "Căn phải", "Tăng cỡ chữ", "Tạo biểu đồ"], ans: 0 },
+      { id: 25, q: "Muốn thay đổi màu nền của ô, sử dụng công cụ nào?", opts: ["Font Color", "Fill Color", "Sort", "Find"], ans: 1 },
+      { id: 26, q: "Muốn thay đổi màu chữ trong ô, sử dụng công cụ nào?", opts: ["Fill Color", "Font Color", "Borders", "Wrap Text"], ans: 1 },
+      { id: 27, q: "Để điều chỉnh độ rộng cột, có thể thực hiện thao tác nào?", opts: ["Kéo đường biên bên phải tên cột", "Kéo tên trang tính", "Nháy đúp vào ô bất kì", "Xóa cột"], ans: 0 },
+      { id: 28, q: "Lệnh Wrap Text có tác dụng gì?", opts: ["Gộp các ô", "Tự động xuống dòng để hiển thị nội dung trong ô", "Xóa định dạng", "Sắp xếp dữ liệu"], ans: 1 },
+      { id: 29, q: "Khi muốn gộp nhiều ô thành một ô và căn giữa nội dung, dùng lệnh nào?", opts: ["Merge & Center", "Sort A to Z", "AutoSum", "Freeze Panes"], ans: 0 },
+      { id: 30, q: "Đường viền ô (Borders) thường được dùng để làm gì?", opts: ["Tạo khung, phân chia khu vực dữ liệu", "Tính tổng", "Đổi tên tệp", "Lọc dữ liệu"], ans: 0 },
+      { id: 31, q: "Định dạng số phần trăm giúp hiển thị giá trị theo dạng nào?", opts: ["Ngày tháng", "Tiền tệ", "Phần trăm", "Văn bản"], ans: 2 },
+      { id: 32, q: "Vì sao cần trình bày bảng tính hợp lí?", opts: ["Để dữ liệu dễ đọc, dễ so sánh và dễ hiểu", "Để tăng số lượng trang tính", "Để công thức không hoạt động", "Để khóa mọi ô"], ans: 0 },
+      { id: 33, q: "Trước khi in bảng tính, thao tác nào giúp kiểm tra bố cục trang in?", opts: ["Print Preview", "Copy", "Paste", "Undo"], ans: 0 },
+      { id: 34, q: "Muốn in bảng tính theo chiều ngang, cần chọn hướng giấy nào?", opts: ["Portrait", "Landscape", "Narrow", "Normal"], ans: 1 },
+      { id: 35, q: "Thiết lập lề trang in dùng để điều chỉnh điều gì?", opts: ["Khoảng cách giữa nội dung và mép giấy", "Màu chữ", "Tên trang tính", "Công thức"], ans: 0 },
+      { id: 36, q: "Khi bảng tính có nhiều cột và khó in vừa trang, có thể chọn thao tác nào?", opts: ["Điều chỉnh tỉ lệ thu phóng khi in", "Tăng cỡ chữ tối đa", "Xóa các cột", "Đổi tất cả thành ảnh"], ans: 0 },
+      { id: 37, q: "Vùng in (Print Area) có ý nghĩa gì?", opts: ["Xác định phần dữ liệu sẽ được in", "Xác định vùng nhập công thức", "Tạo vùng tô màu", "Khóa trang tính"], ans: 0 },
+      { id: 38, q: "Muốn nội dung bảng tính được in trên nhiều trang theo đúng bố cục, cần kiểm tra điều gì?", opts: ["Ngắt trang và thiết lập trang in", "Màu con trỏ", "Âm lượng máy tính", "Ngôn ngữ bàn phím"], ans: 0 },
+      { id: 39, q: "Việc lưu tệp sau khi hoàn thiện bảng tính nhằm mục đích gì?", opts: ["Giữ lại những thay đổi đã thực hiện", "Tự động gửi tệp đi", "Xóa dữ liệu cũ", "Đóng chương trình mà không lưu"], ans: 0 },
+      { id: 40, q: "Thao tác nào nên thực hiện cuối cùng để bảo đảm bảng tính sẵn sàng sử dụng và in?", opts: ["Kiểm tra dữ liệu, định dạng, bố cục trang in rồi lưu tệp", "Xóa toàn bộ công thức", "Ẩn tất cả các cột", "Đổi tên mọi ô"], ans: 0 }
+    ];
+
+    const LETTERS = ["A", "B", "C", "D"];
+
+    // =========================================================================
+    // TRẠNG THÁI ỨNG DỤNG
+    // =========================================================================
+    const state = {
+      phase: "start",
+      studentName: "",
+      studentClass: "",
+      examCode: "",
+      examMode: "perq-25",
+      isPerQuestionMode: true,
+      perQuestionLimitSec: 25,
+      perQuestionRemainingSec: 25,
+      remainingSeconds: 0,
+      maxViolations: 3,
+      startTimeMs: 0,
+      endTimeMs: 0,
+      questions: [],
+      answers: {},
+      flagged: {},
+      currentIdx: 0,
+      violations: [],
+      snapshots: [], // [{ time, reason, dataUrl }]
+      lastViolationMs: 0,
+      soundEnabled: true,
+      enteredFullscreen: false,
+      autoSubmittedReason: "",
+      timerInterval: null,
+      watermarkInterval: null,
+      cheatCooldownInterval: null,
+      mouseLeaveInterval: null,
+      splitWatchInterval: null,
+      aiScanInterval: null,
+      reviewFilter: "all",
+      audioCtx: null,
+      lastViewportW: window.innerWidth,
+      lastViewportH: window.innerHeight,
+      initialExamWidth: window.innerWidth,
+      optAiCamera: true,
+      optBlockVM: true,
+      optAntiSplit: true,
+      optMouseTrap: true,
+      cameraStream: null,
+      cameraReady: false,
+      cocoModel: null,
+      aiModelStatus: "idle", // "idle" | "loading" | "ready" | "fallback"
+      consecutiveNoPerson: 0,
+      consecutiveDarkFrame: 0,
+      envAudit: {
+        gpuRenderer: "Không xác định",
+        isSuspectedVM: false,
+        vmReason: "",
+        isMultiScreen: false,
+        isWebDriver: false,
+        cores: navigator.hardwareConcurrency || 0
+      }
+    };
+
+    // Callback cho Android Native WebView (MainActivity.kt gọi xuống khi có vi phạm cấp OS)
+    window.onNativeViolation = function(reason) {
+      if (state.phase === "exam") {
+        recordViolation("Hệ thống Android: " + reason, true);
+      }
+    };
+
+    // =========================================================================
+    // AI CAMERA PROCTORING (TENSORFLOW.JS + COCO-SSD + CHE ỐNG KÍNH)
+    // =========================================================================
+    async function initCameraAndAI() {
+      const pill = document.getElementById("ai-model-pill");
+      const statusEl = document.getElementById("cam-setup-status");
+      const btn = document.getElementById("btn-test-camera");
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700";
+        pill.textContent = "Không hỗ trợ";
+        statusEl.textContent = "Trình duyệt hoặc môi trường hiện tại không hỗ trợ truy cập Camera.";
+        return false;
+      }
+
+      btn.disabled = true;
+      pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800";
+      pill.textContent = "Đang bật Camera...";
+
+      try {
+        if (!state.cameraStream) {
+          state.cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } },
+            audio: false
+          });
+        }
+        const video = document.getElementById("proctor-video");
+        video.srcObject = state.cameraStream;
+        await video.play().catch(() => {});
+        state.cameraReady = true;
+
+        // Kiểm tra nếu camera bị tắt đột ngột giữa chừng
+        state.cameraStream.getVideoTracks().forEach((track) => {
+          track.onended = () => {
+            state.cameraReady = false;
+            if (state.phase === "exam" && state.optAiCamera) {
+              recordViolation("Ngắt kết nối Camera giám sát trong lúc đang làm bài", false);
+            }
+          };
+        });
+
+        pill.textContent = "Đang nạp AI COCO-SSD...";
+        statusEl.textContent = "Camera đã bật! Đang nạp mô hình AI nhận diện điện thoại (chỉ mất vài giây)...";
+
+        if (!state.cocoModel && window.cocoSsd) {
+          state.aiModelStatus = "loading";
+          try {
+            state.cocoModel = await window.cocoSsd.load({ base: "lite_mobilenet_v2" });
+            state.aiModelStatus = "ready";
+            pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white";
+            pill.textContent = "AI SẴN SÀNG";
+            statusEl.innerHTML = `<span class="text-emerald-700 font-semibold">Camera &amp; AI soi điện thoại đã sẵn sàng 100%!</span>`;
+            showToast("AI Camera soi điện thoại đã kích hoạt!", "success");
+          } catch (aiErr) {
+            state.aiModelStatus = "fallback";
+            pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white";
+            pill.textContent = "Camera (Chế độ sáng)";
+            statusEl.textContent = "Camera đã bật (không tải được model AI trực tuyến, vẫn giám sát che ống kính & chụp bằng chứng).";
+          }
+        } else if (state.cocoModel) {
+          state.aiModelStatus = "ready";
+          pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white";
+          pill.textContent = "AI SẴN SÀNG";
+        } else {
+          state.aiModelStatus = "fallback";
+          pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white";
+          pill.textContent = "Camera đã bật";
+          statusEl.textContent = "Camera đã bật (chế độ phát hiện che ống kính & chụp bằng chứng).";
+        }
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>Camera &amp; AI Đã Sẵn Sàng</span>`;
+        if (window.lucide) window.lucide.createIcons();
+        return true;
+      } catch (err) {
+        state.cameraReady = false;
+        pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white";
+        pill.textContent = "Từ chối Camera";
+        statusEl.textContent = "Chưa được cấp quyền Camera. Hãy cho phép quyền Camera hoặc bỏ tích bắt buộc AI Camera để test.";
+        btn.disabled = false;
+        return false;
+      }
+    }
+
+    function stopCameraStream() {
+      if (state.aiScanInterval) {
+        clearInterval(state.aiScanInterval);
+        state.aiScanInterval = null;
+      }
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach(t => t.stop());
+        state.cameraStream = null;
+      }
+      state.cameraReady = false;
+    }
+
+    function captureEvidenceSnapshot(reason) {
+      if (!state.cameraReady) return;
+      try {
+        const video = document.getElementById("proctor-video");
+        if (!video || video.readyState < 2) return;
+        const c = document.createElement("canvas");
+        c.width = 320;
+        c.height = 240;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(video, 0, 0, c.width, c.height);
+        // Đóng dấu thời gian + lý do lên ảnh bằng chứng
+        ctx.fillStyle = "rgba(220, 38, 38, 0.85)";
+        ctx.fillRect(0, c.height - 26, c.width, 26);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText(`[${getTimeStamp()}] ${reason.slice(0, 40)}`, 6, c.height - 9);
+        const dataUrl = c.toDataURL("image/jpeg", 0.72);
+        state.snapshots.push({ time: getTimeStamp(), reason, dataUrl });
+        if (state.snapshots.length > 9) state.snapshots.shift();
+      } catch (e) {}
+    }
+
+    function measureFrameLuma(video) {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 48;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(video, 0, 0, 64, 48);
+      const data = ctx.getImageData(0, 0, 64, 48).data;
+      let total = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      }
+      return Math.round(total / (data.length / 4));
+    }
+
+    async function runAiCameraTick() {
+      if (state.phase !== "exam" || !state.optAiCamera || !state.cameraReady) return;
+      const video = document.getElementById("proctor-video");
+      const overlay = document.getElementById("proctor-overlay");
+      if (!video || video.readyState < 2) return;
+
+      const luma = measureFrameLuma(video);
+      document.getElementById("cam-luma").textContent = String(luma);
+
+      // 1. Kiểm tra che ống kính (tối đen)
+      if (luma < 16) {
+        state.consecutiveDarkFrame++;
+        document.getElementById("cam-ai-status").textContent = "Cảnh báo: Camera tối đen!";
+        document.getElementById("cam-ai-status").className = "text-red-400 font-bold";
+        if (state.consecutiveDarkFrame >= 2) {
+          state.consecutiveDarkFrame = 0;
+          recordViolation("AI Camera: Phát hiện che ống kính hoặc tắt ánh sáng cố tình né giám sát", true);
+        }
+        return;
+      } else {
+        state.consecutiveDarkFrame = 0;
+      }
+
+      // 2. Chạy AI COCO-SSD nhận diện điện thoại & số người
+      if (!state.cocoModel) {
+        document.getElementById("cam-ai-status").textContent = "Đang ghi hình (Luma OK)";
+        return;
+      }
+
+      try {
+        const predictions = await state.cocoModel.detect(video);
+        overlay.width = video.videoWidth || 480;
+        overlay.height = video.videoHeight || 360;
+        const ctx = overlay.getContext("2d");
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        let personCount = 0;
+        let phoneDetected = null;
+        let bookOrLaptop = null;
+
+        predictions.forEach((pred) => {
+          if (pred.score < 0.42) return;
+          const [x, y, w, h] = pred.bbox;
+          const isPhone = pred.class === "cell phone" || pred.class === "remote";
+          const isPerson = pred.class === "person";
+          const isBook = pred.class === "book";
+
+          if (isPerson) personCount++;
+          if (pred.class === "cell phone" && pred.score >= 0.45) phoneDetected = pred;
+          if (isBook && pred.score >= 0.55) bookOrLaptop = pred;
+
+          if (isPerson || isPhone || isBook) {
+            ctx.strokeStyle = isPhone || isBook ? "#ef4444" : "#22c55e";
+            ctx.lineWidth = isPhone ? 4 : 2;
+            ctx.strokeRect(x, y, w, h);
+            ctx.fillStyle = isPhone || isBook ? "#ef4444" : "#22c55e";
+            ctx.font = "bold 14px sans-serif";
+            ctx.fillText(`${pred.class} ${Math.round(pred.score * 100)}%`, x + 4, Math.max(16, y - 4));
+          }
+        });
+
+        document.getElementById("cam-person-cnt").textContent = String(personCount);
+        const phoneEl = document.getElementById("cam-phone-cnt");
+        phoneEl.textContent = phoneDetected ? "PHÁT HIỆN!" : "0";
+        phoneEl.className = phoneDetected ? "text-red-400 font-black animate-pulse" : "text-emerald-400";
+
+        if (phoneDetected) {
+          document.getElementById("cam-ai-status").textContent = "PHÁT HIỆN ĐIỆN THOẠI!";
+          document.getElementById("cam-ai-status").className = "text-red-400 font-black";
+          recordViolation(`AI Camera: Phát hiện điện thoại trong khung hình (${Math.round(phoneDetected.score * 100)}%) — nghi ngờ chụp lén/tra cứu`, true);
+          return;
+        }
+
+        if (bookOrLaptop) {
+          document.getElementById("cam-ai-status").textContent = "PHÁT HIỆN TÀI LIỆU!";
+          document.getElementById("cam-ai-status").className = "text-red-400 font-black";
+          recordViolation(`AI Camera: Phát hiện sách/tài liệu trước camera (${Math.round(bookOrLaptop.score * 100)}%)`, true);
+          return;
+        }
+
+        if (personCount >= 2) {
+          document.getElementById("cam-ai-status").textContent = `Phát hiện ${personCount} người!`;
+          document.getElementById("cam-ai-status").className = "text-amber-400 font-bold";
+          recordViolation(`AI Camera: Phát hiện ${personCount} người trong khung hình (nghi ngờ nhắc bài)`, true);
+          return;
+        }
+
+        if (personCount === 0) {
+          state.consecutiveNoPerson++;
+          document.getElementById("cam-ai-status").textContent = "Không thấy thí sinh!";
+          document.getElementById("cam-ai-status").className = "text-amber-400 font-bold";
+          if (state.consecutiveNoPerson >= 3) {
+            state.consecutiveNoPerson = 0;
+            recordViolation("AI Camera: Thí sinh rời khỏi vị trí trước màn hình quá lâu", true);
+          }
+        } else {
+          state.consecutiveNoPerson = 0;
+          document.getElementById("cam-ai-status").textContent = "Bình thường (1 thí sinh)";
+          document.getElementById("cam-ai-status").className = "text-emerald-400 font-semibold";
+        }
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // QUÉT MÔI TRƯỜNG: MÁY ẢO / SANDBOX / WEBDRIVER / ĐA MÀN HÌNH
+    // =========================================================================
+    function scanEnvironment() {
+      let gpu = "Không đọc được WebGL";
+      try {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+        if (gl) {
+          const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+          gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        }
+      } catch (e) {}
+
+      const vmKeywords = [
+        "microsoft basic render", "swiftshader", "llvmpipe", "softpipe",
+        "vmware", "svga3d", "virtualbox", "vbox", "qemu", "bochs",
+        "parallels", "hyper-v", "mesa offscreen"
+      ];
+      const lowerGpu = String(gpu || "").toLowerCase();
+      const matchedVm = vmKeywords.find(kw => lowerGpu.includes(kw));
+      const isWebDriver = Boolean(navigator.webdriver);
+      const isMultiScreen = Boolean(window.screen && window.screen.isExtended === true);
+      const cores = navigator.hardwareConcurrency || 0;
+
+      let isSuspectedVM = false;
+      let vmReason = "";
+      if (matchedVm) {
+        isSuspectedVM = true;
+        vmReason = `GPU ảo hóa (${gpu})`;
+      } else if (isWebDriver) {
+        isSuspectedVM = true;
+        vmReason = "Trình duyệt tự động hóa (WebDriver/Bot)";
+      }
+
+      state.envAudit = {
+        gpuRenderer: gpu || "Không xác định",
+        isSuspectedVM,
+        vmReason,
+        isMultiScreen,
+        isWebDriver,
+        cores
+      };
+
+      const box = document.getElementById("env-scan-box");
+      const pill = document.getElementById("env-status-pill");
+      const details = document.getElementById("env-details");
+
+      if (isSuspectedVM) {
+        box.className = "rounded-xl border p-4 bg-red-50 border-red-300";
+        pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white";
+        pill.textContent = "NGHI NGỜ VM";
+      } else if (isMultiScreen) {
+        box.className = "rounded-xl border p-4 bg-amber-50 border-amber-300";
+        pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white";
+        pill.textContent = "ĐA MÀN HÌNH";
+      } else {
+        box.className = "rounded-xl border p-4 bg-emerald-50/70 border-emerald-200";
+        pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white";
+        pill.textContent = "HỢP LỆ";
+      }
+
+      details.innerHTML = `
+        <div class="truncate"><strong>GPU:</strong> <span title="${gpu}">${gpu}</span></div>
+        <div><strong>Môi trường:</strong> ${isSuspectedVM ? `<span class="text-red-700 font-bold">${vmReason}</span>` : `<span class="text-emerald-700 font-semibold">Máy vật lý</span>`}</div>
+        <div><strong>Màn hình phụ:</strong> ${isMultiScreen ? `<span class="text-amber-700 font-bold">Có đa màn hình</span>` : "1 màn hình đơn"} • ${cores || "?"} luồng</div>
+      `;
+    }
+
+    // =========================================================================
+    // TIỆN ÍCH CHUNG
+    // =========================================================================
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function formatClock(totalSeconds) {
+      const sec = Math.max(0, Math.floor(totalSeconds));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function getTimeStamp() {
+      const now = new Date();
+      return [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map(v => String(v).padStart(2, "0"))
+        .join(":");
+    }
+
+    function generateExamCode() {
+      return "TH7-" + Math.floor(1000 + Math.random() * 9000);
+    }
+
+    function showToast(msg, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const palette = {
+        info: "bg-slate-900 text-white border-slate-700",
+        success: "bg-emerald-600 text-white border-emerald-500",
+        danger: "bg-red-600 text-white border-red-500"
+      };
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold transition-all duration-200 ${palette[type] || palette.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(6px)";
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function playAlertSound() {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!state.audioCtx) state.audioCtx = new AudioContextClass();
+        if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+
+        const now = state.audioCtx.currentTime;
+        for (let i = 0; i < 2; i++) {
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(920, now + i * 0.22);
+          osc.frequency.linearRampToValueAtTime(500, now + i * 0.22 + 0.16);
+          gain.gain.setValueAtTime(0.14, now + i * 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.22 + 0.18);
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start(now + i * 0.22);
+          osc.stop(now + i * 0.22 + 0.19);
+        }
+      } catch (e) {}
+    }
+
+    function buildShuffledExam() {
+      const shuffledQs = shuffleArray(QUESTION_BANK);
+      return shuffledQs.map((item) => {
+        const mappedOpts = item.opts.map((text, origIdx) => ({
+          text,
+          isCorrect: origIdx === item.ans
+        }));
+        const shuffledOpts = shuffleArray(mappedOpts);
+        const correctIdx = shuffledOpts.findIndex(o => o.isCorrect);
+        return {
+          origId: item.id,
+          q: item.q,
+          options: shuffledOpts.map(o => o.text),
+          correctIdx
+        };
+      });
+    }
+
+    function updateWatermark() {
+      const layer = document.getElementById("watermark-layer");
+      const stamp = `${state.studentName} • ${state.studentClass} • ${state.examCode} • ${getTimeStamp()}`;
+      layer.innerHTML = "";
+      for (let i = 0; i < 12; i++) {
+        const span = document.createElement("div");
+        span.className = "watermark-item";
+        span.textContent = stamp;
+        layer.appendChild(span);
+      }
+    }
+
+    function tryEnterFullscreen() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (!req) {
+        document.getElementById("fullscreen-banner").classList.remove("hidden");
+        return;
+      }
+      try {
+        const res = req.call(el);
+        if (res && typeof res.then === "function") {
+          res.then(() => {
+            state.enteredFullscreen = true;
+            document.getElementById("fullscreen-banner").classList.add("hidden");
+            checkSplitScreenViolation(false);
+          }).catch(() => {
+            document.getElementById("fullscreen-banner").classList.remove("hidden");
+          });
+        }
+      } catch (e) {
+        document.getElementById("fullscreen-banner").classList.remove("hidden");
+      }
+    }
+
+    function tryExitFullscreen() {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function isWindowSplitScreen() {
+      if (!state.optAntiSplit) return false;
+      if (document.fullscreenElement) return false;
+      const inIframe = window.self !== window.top;
+      if (inIframe) {
+        return state.initialExamWidth >= 600 && window.innerWidth < state.initialExamWidth * 0.82;
+      }
+      if (window.screen.availWidth >= 900) {
+        return (window.innerWidth / window.screen.availWidth) < 0.85;
+      }
+      return false;
+    }
+
+    function checkSplitScreenViolation(shouldPenalize = true) {
+      if (state.phase !== "exam") return;
+      const lockModal = document.getElementById("modal-split-lock");
+      if (isWindowSplitScreen()) {
+        const pct = Math.round((window.innerWidth / (window.screen.availWidth || window.innerWidth)) * 100);
+        document.getElementById("split-lock-desc").textContent =
+          `Cửa sổ hiện tại chỉ chiếm ${pct}% chiều rộng màn hình (yêu cầu ≥ 85%). Hãy phóng to cửa sổ hoặc bật Toàn màn hình để mở khóa đề thi.`;
+        lockModal.classList.remove("hidden");
+        document.body.classList.add("privacy-blur");
+        if (shouldPenalize) {
+          recordViolation(`Chia đôi màn hình / thu nhỏ cửa sổ (${pct}% chiều rộng)`, true);
+        }
+      } else {
+        lockModal.classList.add("hidden");
+        if (document.getElementById("modal-cheat").classList.contains("hidden") &&
+            document.getElementById("mouse-leave-banner").classList.contains("hidden")) {
+          document.body.classList.remove("privacy-blur");
+        }
+      }
+    }
+
+    function cancelMouseLeaveTrap() {
+      if (state.mouseLeaveInterval) {
+        clearInterval(state.mouseLeaveInterval);
+        state.mouseLeaveInterval = null;
+      }
+      document.getElementById("mouse-leave-banner").classList.add("hidden");
+      if (document.getElementById("modal-split-lock").classList.contains("hidden") &&
+          document.getElementById("modal-cheat").classList.contains("hidden")) {
+        document.body.classList.remove("privacy-blur");
+      }
+    }
+
+    function startMouseLeaveTrap() {
+      if (state.phase !== "exam" || !state.optMouseTrap) return;
+      if (!document.getElementById("modal-cheat").classList.contains("hidden") ||
+          !document.getElementById("modal-submit").classList.contains("hidden")) return;
+
+      document.body.classList.add("privacy-blur");
+      const banner = document.getElementById("mouse-leave-banner");
+      const cdEl = document.getElementById("mouse-leave-countdown");
+      banner.classList.remove("hidden");
+
+      if (state.mouseLeaveInterval) return;
+      let leftSec = 3;
+      cdEl.textContent = `${leftSec}s`;
+
+      state.mouseLeaveInterval = setInterval(() => {
+        if (state.phase !== "exam") {
+          cancelMouseLeaveTrap();
+          return;
+        }
+        leftSec--;
+        if (leftSec <= 0) {
+          cancelMouseLeaveTrap();
+          recordViolation("Đưa chuột rời khỏi vùng thi quá 3 giây (nghi ngờ tra cứu ngoài cửa sổ / máy thật)", true);
+        } else {
+          cdEl.textContent = `${leftSec}s`;
+        }
+      }, 1000);
+    }
+
+    // =========================================================================
+    // HỆ THỐNG GHI NHẬN VI PHẠM
+    // =========================================================================
+    function recordViolation(reason, shouldSnap = true) {
+      if (state.phase !== "exam") return;
+      const now = Date.now();
+      if (now - state.lastViolationMs < 1100) return;
+      state.lastViolationMs = now;
+
+      cancelMouseLeaveTrap();
+      if (shouldSnap) captureEvidenceSnapshot(reason);
+
+      const entry = { time: getTimeStamp(), reason };
+      state.violations.push(entry);
+      playAlertSound();
+      updateViolationUI();
+
+      if (state.violations.length >= state.maxViolations) {
+        finishExam(`Tự động thu bài do vi phạm quy chế ${state.violations.length}/${state.maxViolations} lần (${reason})`);
+        return;
+      }
+
+      const modal = document.getElementById("modal-cheat");
+      document.getElementById("cheat-counter-text").textContent =
+        `Cảnh báo lần ${state.violations.length} / ${state.maxViolations} — Còn ${state.maxViolations - state.violations.length} lần trước khi bị thu bài!`;
+      document.getElementById("cheat-reason-text").textContent = `[${entry.time}] ${entry.reason}`;
+      modal.classList.remove("hidden");
+
+      const ackBtn = document.getElementById("btn-ack-cheat");
+      ackBtn.disabled = true;
+      let countdown = 3;
+      ackBtn.textContent = `Vui lòng đợi (${countdown}s)...`;
+
+      if (state.cheatCooldownInterval) clearInterval(state.cheatCooldownInterval);
+      state.cheatCooldownInterval = setInterval(() => {
+        countdown--;
+        if (countdown <= 0) {
+          clearInterval(state.cheatCooldownInterval);
+          state.cheatCooldownInterval = null;
+          ackBtn.disabled = false;
+          ackBtn.textContent = "Tôi đã hiểu & Quay lại làm bài";
+        } else {
+          ackBtn.textContent = `Vui lòng đợi (${countdown}s)...`;
+        }
+      }, 1000);
+    }
+
+    function updateViolationUI() {
+      const count = state.violations.length;
+      const max = state.maxViolations;
+      const vText = document.getElementById("hdr-violations");
+      const vBadge = document.getElementById("hdr-violation-badge");
+      vText.textContent = `${count}/${max}`;
+
+      if (count > 0) {
+        vBadge.classList.remove("bg-slate-800", "border-slate-700");
+        vBadge.classList.add("bg-red-900/90", "border-red-500", "danger-pulse");
+        vText.classList.remove("text-amber-300");
+        vText.classList.add("text-white");
+      } else {
+        vBadge.classList.add("bg-slate-800", "border-slate-700");
+        vBadge.classList.remove("bg-red-900/90", "border-red-500", "danger-pulse");
+        vText.classList.add("text-amber-300");
+        vText.classList.remove("text-white");
+      }
+
+      const logBox = document.getElementById("live-audit-log");
+      if (count === 0) {
+        logBox.innerHTML = `
+          <div class="text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-2 flex items-center gap-1.5">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Chưa ghi nhận hành vi bất thường nào.</span>
+          </div>`;
+      } else {
+        logBox.innerHTML = state.violations.slice().reverse().map((v, idx) => `
+          <div class="text-red-800 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+            <span class="font-mono font-bold text-red-600 shrink-0">[${v.time}]</span>
+            <span>#${state.violations.length - idx}: ${v.reason}</span>
+          </div>
+        `).join("");
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // SỰ KIỆN GIÁM SÁT TOÀN CỤC
+    // =========================================================================
+    document.addEventListener("visibilitychange", () => {
+      if (state.phase !== "exam") return;
+      if (document.hidden) {
+        document.body.classList.add("privacy-blur");
+        recordViolation("Chuyển sang tab khác hoặc thu nhỏ ứng dụng", true);
+      } else if (document.getElementById("modal-split-lock").classList.contains("hidden")) {
+        document.body.classList.remove("privacy-blur");
+      }
+    });
+
+    window.addEventListener("blur", () => {
+      if (state.phase !== "exam") return;
+      document.body.classList.add("privacy-blur");
+      recordViolation("Rời khỏi cửa sổ thi (Alt+Tab / gọi Gemini overlay / mở app khác)", true);
+    });
+
+    window.addEventListener("focus", () => {
+      if (state.phase !== "exam") return;
+      if (document.getElementById("modal-split-lock").classList.contains("hidden") &&
+          document.getElementById("mouse-leave-banner").classList.contains("hidden")) {
+        document.body.classList.remove("privacy-blur");
+      }
+    });
+
+    document.documentElement.addEventListener("mouseleave", startMouseLeaveTrap);
+    document.documentElement.addEventListener("mouseenter", cancelMouseLeaveTrap);
+    document.addEventListener("mousemove", () => {
+      if (state.mouseLeaveInterval) cancelMouseLeaveTrap();
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      if (state.phase !== "exam") return;
+      if (!document.fullscreenElement && state.enteredFullscreen) {
+        document.getElementById("fullscreen-banner").classList.remove("hidden");
+        recordViolation("Thoát chế độ Toàn màn hình trong khi đang thi", true);
+      }
+      checkSplitScreenViolation(false);
+    });
+
+    window.addEventListener("resize", () => {
+      if (state.phase !== "exam") {
+        scanEnvironment();
+        return;
+      }
+      const wDiff = state.lastViewportW - window.innerWidth;
+      const hDiff = state.lastViewportH - window.innerHeight;
+      if ((wDiff > 240 || hDiff > 220) && !document.fullscreenElement) {
+        recordViolation("Thay đổi kích thước cửa sổ bất thường (chia đôi màn hình / mở DevTools)", true);
+      }
+      state.lastViewportW = window.innerWidth;
+      state.lastViewportH = window.innerHeight;
+      checkSplitScreenViolation(false);
+    });
+
+    ["contextmenu", "copy", "cut", "paste", "dragstart"].forEach((evtName) => {
+      document.addEventListener(evtName, (e) => {
+        if (state.phase !== "exam") return;
+        e.preventDefault();
+        if (evtName === "contextmenu") {
+          showToast("Chuột phải đã bị khóa trong chế độ thi!", "danger");
+        } else if (evtName === "copy" || evtName === "cut" || evtName === "paste") {
+          recordViolation("Cố tình sao chép / dán nội dung đề thi", true);
+        }
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (state.phase !== "exam") return;
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      if (
+        e.key === "F12" ||
+        e.key === "PrintScreen" ||
+        (ctrlOrMeta && e.shiftKey && ["i", "j", "c", "k"].includes(key)) ||
+        (ctrlOrMeta && ["u", "s", "p", "c", "v", "x", "a", "f", "g"].includes(key))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const label = e.key === "PrintScreen"
+          ? "Nhấn phím PrintScreen chụp màn hình"
+          : `Nhấn phím tắt bị cấm (${e.ctrlKey ? "Ctrl+" : ""}${e.metaKey ? "Cmd+" : ""}${e.shiftKey ? "Shift+" : ""}${e.key.toUpperCase()})`;
+        recordViolation(label, true);
+        return;
+      }
+
+      if (!document.getElementById("modal-cheat").classList.contains("hidden") ||
+          !document.getElementById("modal-submit").classList.contains("hidden") ||
+          !document.getElementById("modal-split-lock").classList.contains("hidden")) {
+        return;
+      }
+
+      if (e.key === "ArrowRight" && state.currentIdx < state.questions.length - 1) {
+        goToQuestion(state.currentIdx + 1);
+      } else if (e.key === "ArrowLeft" && !state.isPerQuestionMode && state.currentIdx > 0) {
+        goToQuestion(state.currentIdx - 1);
+      } else if (["1", "2", "3", "4"].includes(e.key)) {
+        selectOption(Number(e.key) - 1);
+      }
+    });
+
+    // =========================================================================
+    // LUỒNG LÀM BÀI
+    // =========================================================================
+    async function startExam() {
+      scanEnvironment();
+      const nameInput = document.getElementById("input-name").value.trim();
+      const classInput = document.getElementById("input-class").value.trim();
+      const pledge = document.getElementById("check-pledge").checked;
+      const errEl = document.getElementById("start-error");
+
+      state.optAiCamera = document.getElementById("opt-ai-camera").checked;
+      state.optBlockVM = document.getElementById("opt-block-vm").checked;
+      state.optAntiSplit = document.getElementById("opt-anti-split").checked;
+      state.optMouseTrap = document.getElementById("opt-mouse-trap").checked;
+
+      if (!nameInput || !classInput) {
+        errEl.querySelector("span").textContent = "Vui lòng nhập đầy đủ Họ và tên và Lớp trước khi bắt đầu.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (!pledge) {
+        errEl.querySelector("span").textContent = "Bạn cần tích chọn cam kết làm bài trung thực để mở đề.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (state.optBlockVM && state.envAudit.isSuspectedVM) {
+        errEl.querySelector("span").textContent =
+          `BỊ CHẶN VÀO THI: ${state.envAudit.vmReason}. Vui lòng dùng máy thật hoặc bỏ tích "Cấm tuyệt đối Máy ảo" nếu đang test.`;
+        errEl.classList.remove("hidden");
+        playAlertSound();
+        return;
+      }
+      if (state.optAiCamera && !state.cameraReady) {
+        const ok = await initCameraAndAI();
+        if (!ok) {
+          errEl.querySelector("span").textContent =
+            "Chế độ AI Camera bắt buộc phải cấp quyền Camera. Hãy bấm cho phép Camera hoặc bỏ tích AI Camera nếu máy không có webcam.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+      }
+      errEl.classList.add("hidden");
+
+      state.studentName = nameInput;
+      state.studentClass = classInput;
+      state.examCode = generateExamCode();
+      state.examMode = document.getElementById("select-duration").value;
+      state.maxViolations = Number(document.getElementById("select-max-violations").value) || 3;
+
+      if (state.examMode === "perq-25") {
+        state.isPerQuestionMode = true;
+        state.perQuestionLimitSec = 25;
+        state.perQuestionRemainingSec = 25;
+        state.remainingSeconds = 40 * 25;
+      } else if (state.examMode === "perq-15") {
+        state.isPerQuestionMode = true;
+        state.perQuestionLimitSec = 15;
+        state.perQuestionRemainingSec = 15;
+        state.remainingSeconds = 40 * 15;
+      } else if (state.examMode === "total-30") {
+        state.isPerQuestionMode = false;
+        state.remainingSeconds = 30 * 60;
+      } else {
+        state.isPerQuestionMode = false;
+        state.remainingSeconds = 45 * 60;
+      }
+
+      state.startTimeMs = Date.now();
+      state.endTimeMs = 0;
+      state.questions = buildShuffledExam();
+      state.answers = {};
+      state.flagged = {};
+      state.currentIdx = 0;
+      state.violations = [];
+      state.snapshots = [];
+      state.consecutiveNoPerson = 0;
+      state.consecutiveDarkFrame = 0;
+      state.lastViolationMs = 0;
+      state.autoSubmittedReason = "";
+      state.enteredFullscreen = false;
+      state.lastViewportW = window.innerWidth;
+      state.lastViewportH = window.innerHeight;
+      state.initialExamWidth = window.innerWidth;
+      state.phase = "exam";
+
+      try {
+        localStorage.setItem("tin7_student_name", state.studentName);
+        localStorage.setItem("tin7_student_class", state.studentClass);
+      } catch (e) {}
+
+      // Kích hoạt khóa Kiosk nếu đang chạy trong App Android APK
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.startExamLock === "function") {
+          window.AndroidNative.startExamLock();
+        }
+      } catch (e) {}
+
+      document.body.classList.add("exam-locked");
+      document.getElementById("screen-start").classList.add("hidden");
+      document.getElementById("screen-result").classList.add("hidden");
+      document.getElementById("screen-exam").classList.remove("hidden");
+      document.getElementById("watermark-layer").classList.remove("hidden");
+
+      const camCard = document.getElementById("cam-live-card");
+      if (state.optAiCamera && state.cameraReady) {
+        camCard.classList.remove("hidden");
+        if (state.aiScanInterval) clearInterval(state.aiScanInterval);
+        state.aiScanInterval = setInterval(runAiCameraTick, 1600);
+      } else {
+        camCard.classList.add("hidden");
+      }
+
+      document.getElementById("hdr-student").textContent = `${state.studentName} — Lớp ${state.studentClass}`;
+      document.getElementById("hdr-exam-code").textContent = `Mã đề: ${state.examCode}`;
+      document.getElementById("hdr-timer").textContent = formatClock(state.remainingSeconds);
+
+      const perqWrap = document.getElementById("perq-timer-wrap");
+      if (state.isPerQuestionMode) {
+        perqWrap.classList.remove("hidden");
+        document.getElementById("btn-flag-question").classList.add("hidden");
+      } else {
+        perqWrap.classList.add("hidden");
+        document.getElementById("btn-flag-question").classList.remove("hidden");
+      }
+
+      updateWatermark();
+      if (state.watermarkInterval) clearInterval(state.watermarkInterval);
+      state.watermarkInterval = setInterval(updateWatermark, 10000);
+
+      updateViolationUI();
+      renderQuestionGrid();
+      renderCurrentQuestion();
+      updateProgress();
+
+      if (state.splitWatchInterval) clearInterval(state.splitWatchInterval);
+      state.splitWatchInterval = setInterval(() => checkSplitScreenViolation(false), 1500);
+
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        if (state.phase !== "exam") return;
+        state.remainingSeconds--;
+        const timerEl = document.getElementById("hdr-timer");
+        const timerBox = document.getElementById("hdr-timer-box");
+        timerEl.textContent = formatClock(state.remainingSeconds);
+
+        if (state.remainingSeconds <= 180) {
+          timerBox.classList.remove("bg-indigo-950", "border-indigo-700");
+          timerBox.classList.add("bg-red-700", "border-red-400", "danger-pulse");
+        } else {
+          timerBox.classList.add("bg-indigo-950", "border-indigo-700");
+          timerBox.classList.remove("bg-red-700", "border-red-400", "danger-pulse");
+        }
+
+        if (state.isPerQuestionMode) {
+          state.perQuestionRemainingSec--;
+          updatePerQuestionTimerUI();
+          if (state.perQuestionRemainingSec <= 0) {
+            if (state.currentIdx < state.questions.length - 1) {
+              goToQuestion(state.currentIdx + 1, true);
+              showToast("Hết giờ câu trước — Tự động chuyển câu tiếp theo!", "danger");
+            } else {
+              finishExam("Hết thời gian câu cuối — Hệ thống tự động thu bài");
+              return;
+            }
+          }
+        }
+
+        if (state.remainingSeconds <= 0) {
+          finishExam("Hết thời gian làm bài — Hệ thống tự động thu bài");
+        }
+      }, 1000);
+
+      tryEnterFullscreen();
+      setTimeout(() => checkSplitScreenViolation(false), 400);
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function updatePerQuestionTimerUI() {
+      if (!state.isPerQuestionMode) return;
+      const sec = Math.max(0, state.perQuestionRemainingSec);
+      const pct = Math.max(0, Math.round((sec / state.perQuestionLimitSec) * 100));
+      const textEl = document.getElementById("perq-timer-text");
+      const barEl = document.getElementById("perq-timer-bar");
+      textEl.textContent = `${sec}s`;
+      barEl.style.width = `${pct}%`;
+
+      if (sec <= 5) {
+        textEl.className = "font-mono text-sm px-2 py-0.5 rounded bg-red-600 text-white font-black animate-pulse";
+        barEl.className = "h-full bg-red-600 transition-all duration-1000 linear";
+      } else if (sec <= 10) {
+        textEl.className = "font-mono text-sm px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold";
+        barEl.className = "h-full bg-amber-500 transition-all duration-1000 linear";
+      } else {
+        textEl.className = "font-mono text-sm px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold";
+        barEl.className = "h-full bg-indigo-600 transition-all duration-1000 linear";
+      }
+    }
+
+    function renderCurrentQuestion() {
+      const qObj = state.questions[state.currentIdx];
+      const chosen = state.answers[state.currentIdx];
+      const isFlagged = Boolean(state.flagged[state.currentIdx]);
+
+      document.getElementById("q-number-badge").textContent = `Câu ${state.currentIdx + 1} / ${state.questions.length}`;
+      const statusPill = document.getElementById("q-status-pill");
+      if (chosen !== undefined) {
+        statusPill.textContent = `Đã chọn ${LETTERS[chosen]}`;
+        statusPill.className = "px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold";
+      } else {
+        statusPill.textContent = "Chưa trả lời";
+        statusPill.className = "px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold";
+      }
+
+      const flagBtn = document.getElementById("btn-flag-question");
+      const flagText = document.getElementById("flag-btn-text");
+      if (isFlagged) {
+        flagBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-100 text-amber-800 text-xs font-bold transition";
+        flagText.textContent = "Đã đánh dấu xem lại";
+      } else {
+        flagBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300 text-xs font-semibold transition";
+        flagText.textContent = "Đánh dấu xem lại";
+      }
+
+      document.getElementById("q-text").textContent = qObj.q;
+
+      const optionsBox = document.getElementById("q-options");
+      optionsBox.innerHTML = "";
+      qObj.options.forEach((optText, idx) => {
+        const isSelected = chosen === idx;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card w-full text-left p-4 rounded-xl border-2 flex items-start gap-3.5 ${
+          isSelected
+            ? "border-indigo-600 bg-indigo-50/80 shadow-sm"
+            : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50"
+        }`;
+        btn.innerHTML = `
+          <span class="w-8 h-8 rounded-lg flex items-center justify-center font-extrabold text-sm shrink-0 ${
+            isSelected ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"
+          }">${LETTERS[idx]}</span>
+          <span class="text-sm sm:text-base font-medium leading-relaxed pt-0.5 ${
+            isSelected ? "text-indigo-950 font-semibold" : "text-slate-800"
+          }"></span>
+        `;
+        btn.querySelector("span:last-child").textContent = optText;
+        btn.addEventListener("click", () => selectOption(idx));
+        optionsBox.appendChild(btn);
+      });
+
+      const prevBtn = document.getElementById("btn-prev-q");
+      prevBtn.disabled = state.isPerQuestionMode || state.currentIdx === 0;
+      prevBtn.title = state.isPerQuestionMode ? "Chế độ tốc độ cấm quay lại câu cũ" : "";
+
+      const nextBtn = document.getElementById("btn-next-q");
+      if (state.currentIdx === state.questions.length - 1) {
+        nextBtn.querySelector("span").textContent = "Câu cuối";
+        nextBtn.disabled = true;
+      } else {
+        nextBtn.querySelector("span").textContent = "Câu tiếp";
+        nextBtn.disabled = false;
+      }
+
+      if (state.isPerQuestionMode) updatePerQuestionTimerUI();
+      updateQuestionGridHighlight();
+    }
+
+    function selectOption(optIdx) {
+      if (state.phase !== "exam") return;
+      state.answers[state.currentIdx] = optIdx;
+      renderCurrentQuestion();
+      updateProgress();
+    }
+
+    function toggleFlag() {
+      if (state.phase !== "exam" || state.isPerQuestionMode) return;
+      if (state.flagged[state.currentIdx]) delete state.flagged[state.currentIdx];
+      else state.flagged[state.currentIdx] = true;
+      renderCurrentQuestion();
+    }
+
+    function goToQuestion(idx, forceAdvance = false) {
+      if (idx < 0 || idx >= state.questions.length) return;
+      if (state.isPerQuestionMode && !forceAdvance) {
+        if (idx < state.currentIdx) {
+          showToast("Chế độ tốc độ cấm quay lại câu cũ!", "danger");
+          return;
+        }
+        if (idx > state.currentIdx + 1) {
+          showToast("Hãy làm tuần tự từng câu trong chế độ tốc độ!", "info");
+          return;
+        }
+      }
+      state.currentIdx = idx;
+      if (state.isPerQuestionMode) state.perQuestionRemainingSec = state.perQuestionLimitSec;
+      renderCurrentQuestion();
+    }
+
+    function renderQuestionGrid() {
+      const grid = document.getElementById("question-grid");
+      grid.innerHTML = "";
+      state.questions.forEach((_, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = `grid-btn-${idx}`;
+        btn.textContent = String(idx + 1);
+        btn.className = "h-9 rounded-lg text-xs font-bold transition flex items-center justify-center";
+        btn.addEventListener("click", () => goToQuestion(idx));
+        grid.appendChild(btn);
+      });
+      updateQuestionGridHighlight();
+    }
+
+    function updateQuestionGridHighlight() {
+      state.questions.forEach((_, idx) => {
+        const btn = document.getElementById(`grid-btn-${idx}`);
+        if (!btn) return;
+        const answered = state.answers[idx] !== undefined;
+        const flagged = Boolean(state.flagged[idx]);
+        const isCurrent = idx === state.currentIdx;
+        const isLockedPast = state.isPerQuestionMode && idx < state.currentIdx;
+
+        let cls = "h-9 rounded-lg text-xs font-bold transition flex items-center justify-center ";
+        if (isLockedPast) {
+          cls += answered
+            ? "bg-indigo-300 text-white cursor-not-allowed opacity-75 "
+            : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-75 ";
+        } else if (flagged) {
+          cls += "bg-amber-400 text-amber-950 hover:bg-amber-500 ";
+        } else if (answered) {
+          cls += "bg-indigo-600 text-white hover:bg-indigo-700 ";
+        } else {
+          cls += "bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 ";
+        }
+        if (isCurrent) cls += "ring-2 ring-slate-900 ring-offset-1 scale-105 ";
+        btn.className = cls;
+      });
+    }
+
+    function updateProgress() {
+      const answeredCount = Object.keys(state.answers).length;
+      const total = state.questions.length;
+      document.getElementById("hdr-progress-bar").style.width = `${Math.round((answeredCount / total) * 100)}%`;
+      document.getElementById("sidebar-answered-count").textContent = `${answeredCount} / ${total} đã làm`;
+    }
+
+    function openSubmitModal() {
+      const answeredCount = Object.keys(state.answers).length;
+      const total = state.questions.length;
+      const unanswered = total - answeredCount;
+      const flaggedCount = Object.keys(state.flagged).length;
+
+      document.getElementById("submit-summary-box").innerHTML = `
+        <div class="flex justify-between"><span>Tổng số câu hỏi:</span><strong>${total} câu</strong></div>
+        <div class="flex justify-between text-indigo-700"><span>Số câu đã trả lời:</span><strong>${answeredCount} câu</strong></div>
+        <div class="flex justify-between ${unanswered > 0 ? "text-red-600 font-semibold" : "text-emerald-700"}">
+          <span>Số câu chưa làm:</span><strong>${unanswered} câu</strong>
+        </div>
+        ${flaggedCount > 0 ? `<div class="flex justify-between text-amber-700"><span>Câu đang đánh dấu xem lại:</span><strong>${flaggedCount} câu</strong></div>` : ""}
+      `;
+      document.getElementById("modal-submit").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // CHẤM ĐIỂM & HIỂN THỊ KẾT QUẢ
+    // =========================================================================
+    function finishExam(autoReason = "") {
+      if (state.phase === "result") return;
+      state.phase = "result";
+      state.endTimeMs = Date.now();
+      state.autoSubmittedReason = autoReason;
+
+      [
+        state.timerInterval, state.watermarkInterval, state.cheatCooldownInterval,
+        state.mouseLeaveInterval, state.splitWatchInterval, state.aiScanInterval
+      ].forEach((iv) => { if (iv) clearInterval(iv); });
+      state.timerInterval = null;
+      state.watermarkInterval = null;
+      state.cheatCooldownInterval = null;
+      state.mouseLeaveInterval = null;
+      state.splitWatchInterval = null;
+      state.aiScanInterval = null;
+
+      stopCameraStream();
+
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.stopExamLock === "function") {
+          window.AndroidNative.stopExamLock();
+        }
+      } catch (e) {}
+
+      document.body.classList.remove("exam-locked", "privacy-blur");
+      document.getElementById("watermark-layer").classList.add("hidden");
+      document.getElementById("mouse-leave-banner").classList.add("hidden");
+      document.getElementById("modal-split-lock").classList.add("hidden");
+      document.getElementById("modal-cheat").classList.add("hidden");
+      document.getElementById("modal-submit").classList.add("hidden");
+      document.getElementById("screen-exam").classList.add("hidden");
+      document.getElementById("screen-result").classList.remove("hidden");
+      tryExitFullscreen();
+
+      const total = state.questions.length;
+      let correct = 0, wrong = 0, unanswered = 0;
+
+      state.questions.forEach((qObj, idx) => {
+        const chosen = state.answers[idx];
+        if (chosen === undefined) unanswered++;
+        else if (chosen === qObj.correctIdx) correct++;
+        else wrong++;
+      });
+
+      const score = (correct / total) * 10;
+      const accuracyPct = Math.round((correct / total) * 100);
+      const spentSec = Math.max(1, Math.floor((state.endTimeMs - state.startTimeMs) / 1000));
+
+      let rank = "Chưa đạt";
+      if (score >= 9) rank = "Xuất sắc";
+      else if (score >= 8) rank = "Giỏi";
+      else if (score >= 6.5) rank = "Khá";
+      else if (score >= 5) rank = "Trung bình";
+
+      const banner = document.getElementById("res-banner");
+      const badge = document.getElementById("res-integrity-badge");
+      const vCount = state.violations.length;
+      const wasForcedCheat = vCount >= state.maxViolations;
+
+      if (wasForcedCheat) {
+        banner.className = "bg-gradient-to-r from-red-900 via-rose-950 to-slate-900 text-white p-6 sm:p-8";
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-3 bg-red-500/30 text-red-100 border border-red-400/50";
+        badge.innerHTML = `<i data-lucide="shield-x" class="w-4 h-4"></i><span>ĐÌNH CHỈ — TỰ ĐỘNG THU BÀI DO GIAN LẬN (${vCount}/${state.maxViolations})</span>`;
+      } else if (vCount > 0 || state.envAudit.isSuspectedVM || state.envAudit.isMultiScreen) {
+        banner.className = "bg-gradient-to-r from-amber-900 via-slate-900 to-slate-900 text-white p-6 sm:p-8";
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-3 bg-amber-500/25 text-amber-100 border border-amber-400/40";
+        badge.innerHTML = `<i data-lucide="shield-alert" class="w-4 h-4"></i><span>CÓ CẢNH BÁO GIÁM SÁT (${vCount}/${state.maxViolations} VI PHẠM)</span>`;
+      } else {
+        banner.className = "bg-gradient-to-r from-indigo-900 via-slate-900 to-emerald-950 text-white p-6 sm:p-8";
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-3 bg-emerald-500/20 text-emerald-200 border border-emerald-400/30";
+        badge.innerHTML = `<i data-lucide="shield-check" class="w-4 h-4"></i><span>BÀI LÀM HỢP LỆ — TRUNG THỰC TUYỆT ĐỐI</span>`;
+      }
+
+      document.getElementById("res-student-meta").textContent =
+        `${state.studentName} • Lớp ${state.studentClass} • Mã đề ${state.examCode}` +
+        (state.autoSubmittedReason ? ` • ${state.autoSubmittedReason}` : "");
+
+      document.getElementById("res-score").textContent = score.toFixed(2);
+      document.getElementById("res-rank").textContent = `Xếp loại: ${rank}`;
+      document.getElementById("res-correct").textContent = String(correct);
+      document.getElementById("res-wrong").textContent = String(wrong);
+      document.getElementById("res-unanswered").textContent = String(unanswered);
+      document.getElementById("res-time-spent").textContent = formatClock(spentSec);
+      document.getElementById("res-accuracy-pct").textContent = `${accuracyPct}% (${correct}/${total})`;
+
+      document.getElementById("bar-correct").style.width = `${(correct / total) * 100}%`;
+      document.getElementById("bar-wrong").style.width = `${(wrong / total) * 100}%`;
+      document.getElementById("bar-unanswered").style.width = `${(unanswered / total) * 100}%`;
+
+      document.getElementById("res-env-summary").innerHTML =
+        `<strong>Thiết bị:</strong> ${state.envAudit.gpuRenderer} • ` +
+        `<strong>AI Camera:</strong> ${state.optAiCamera ? "Đã bật" : "Tắt"} • ` +
+        `<strong>Sandbox/VM:</strong> ${state.envAudit.isSuspectedVM ? `<span class="text-red-600 font-bold">NGHI NGỜ</span>` : `<span class="text-emerald-700 font-semibold">Máy thật</span>`}`;
+
+      const vTotalBadge = document.getElementById("res-violation-total");
+      const auditBox = document.getElementById("res-audit-box");
+      const auditList = document.getElementById("res-audit-list");
+
+      if (vCount === 0) {
+        vTotalBadge.textContent = "0 vi phạm";
+        vTotalBadge.className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+        auditBox.className = "rounded-xl border p-4 bg-emerald-50/60 border-emerald-200 space-y-3";
+        auditList.innerHTML = `<p class="text-emerald-800 font-medium">Thí sinh hoàn thành bài thi trung thực, không phát hiện điện thoại chụp lén, chuyển tab hay chia đôi màn hình.</p>`;
+      } else {
+        vTotalBadge.textContent = `${vCount}/${state.maxViolations} vi phạm`;
+        vTotalBadge.className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700";
+        auditBox.className = "rounded-xl border p-4 bg-red-50/70 border-red-200 space-y-3";
+        auditList.innerHTML = state.violations.map((v, i) => `
+          <div class="flex items-start gap-2 text-red-900 py-1 border-b border-red-100 last:border-0">
+            <span class="font-mono font-bold text-red-600 shrink-0">[${v.time}]</span>
+            <span>Lần ${i + 1}: ${v.reason}</span>
+          </div>
+        `).join("");
+      }
+
+      // Hiển thị ảnh bằng chứng chụp từ AI Camera nếu có
+      const snapWrap = document.getElementById("res-snapshots-wrap");
+      const snapGrid = document.getElementById("res-snapshots-grid");
+      if (state.snapshots.length > 0) {
+        snapWrap.classList.remove("hidden");
+        snapGrid.innerHTML = state.snapshots.map((s) => `
+          <div class="rounded-lg overflow-hidden border border-red-200 bg-white">
+            <img src="${s.dataUrl}" alt="Bằng chứng vi phạm" class="w-full h-auto max-w-full block">
+            <div class="p-1.5 text-[10px] text-red-800 font-medium truncate" title="${s.reason}">[${s.time}] ${s.reason}</div>
+          </div>
+        `).join("");
+      } else {
+        snapWrap.classList.add("hidden");
+        snapGrid.innerHTML = "";
+      }
+
+      document.querySelectorAll("#review-filters .filter-btn").forEach((btn) => {
+        const f = btn.dataset.filter;
+        if (f === "all") btn.textContent = `Tất cả (${total})`;
+        if (f === "wrong") btn.textContent = `Câu sai (${wrong})`;
+        if (f === "unanswered") btn.textContent = `Bỏ trống (${unanswered})`;
+        if (f === "correct") btn.textContent = `Câu đúng (${correct})`;
+      });
+
+      state.reviewFilter = "all";
+      updateFilterButtons();
+      renderReviewList();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function updateFilterButtons() {
+      document.querySelectorAll("#review-filters .filter-btn").forEach((btn) => {
+        btn.className = btn.dataset.filter === state.reviewFilter
+          ? "filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition"
+          : "filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition";
+      });
+    }
+
+    function renderReviewList() {
+      const list = document.getElementById("review-list");
+      list.innerHTML = "";
+      let shown = 0;
+
+      state.questions.forEach((qObj, idx) => {
+        const chosen = state.answers[idx];
+        const isUnanswered = chosen === undefined;
+        const isCorrect = !isUnanswered && chosen === qObj.correctIdx;
+
+        if (state.reviewFilter === "correct" && !isCorrect) return;
+        if (state.reviewFilter === "wrong" && (isUnanswered || isCorrect)) return;
+        if (state.reviewFilter === "unanswered" && !isUnanswered) return;
+        shown++;
+
+        const card = document.createElement("div");
+        const borderCls = isCorrect
+          ? "border-emerald-200 bg-emerald-50/20"
+          : isUnanswered
+            ? "border-slate-200 bg-slate-50/40"
+            : "border-red-200 bg-red-50/20";
+
+        const tagHtml = isCorrect
+          ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Đúng</span>`
+          : isUnanswered
+            ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Bỏ trống</span>`
+            : `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Sai</span>`;
+
+        card.className = `rounded-xl border p-4 sm:p-5 ${borderCls}`;
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <span class="text-xs font-extrabold text-slate-500 uppercase">Câu ${idx + 1} (Gốc: Câu ${qObj.origId})</span>
+            ${tagHtml}
+          </div>
+          <div class="font-bold text-slate-900 text-sm sm:text-base mb-3"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm"></div>
+        `;
+        card.querySelector(".font-bold.text-slate-900").textContent = qObj.q;
+
+        const optsGrid = card.querySelector(".grid");
+        qObj.options.forEach((optText, oIdx) => {
+          const isAns = oIdx === qObj.correctIdx;
+          const isPicked = oIdx === chosen;
+          let oCls = "px-3 py-2 rounded-lg border flex items-start gap-2 ";
+          let badgeText = "";
+
+          if (isAns) {
+            oCls += "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
+            badgeText = isPicked ? " (Bạn chọn • Đúng)" : " (Đáp án đúng)";
+          } else if (isPicked && !isAns) {
+            oCls += "border-red-400 bg-red-50 text-red-900 font-semibold";
+            badgeText = " (Bạn chọn • Sai)";
+          } else {
+            oCls += "border-slate-200 bg-white text-slate-600";
+          }
+
+          const optEl = document.createElement("div");
+          optEl.className = oCls;
+          optEl.innerHTML = `<span class="font-extrabold shrink-0">${LETTERS[oIdx]}.</span><span class="opt-val"></span>`;
+          optEl.querySelector(".opt-val").textContent = optText + badgeText;
+          optsGrid.appendChild(optEl);
+        });
+
+        list.appendChild(card);
+      });
+
+      if (shown === 0) {
+        list.innerHTML = `<div class="text-center py-8 text-sm text-slate-500">Không có câu hỏi nào thuộc mục lọc này.</div>`;
+      }
+    }
+
+    function copyResultReport() {
+      const total = state.questions.length;
+      const correct = state.questions.filter((q, i) => state.answers[i] === q.correctIdx).length;
+      const score = ((correct / total) * 10).toFixed(2);
+      const spent = formatClock(Math.max(1, Math.floor((state.endTimeMs - state.startTimeMs) / 1000)));
+      const status = state.violations.length >= state.maxViolations
+        ? `BỊ THU BÀI DO VI PHẠM (${state.violations.length}/${state.maxViolations})`
+        : state.violations.length > 0
+          ? `CÓ CẢNH BÁO (${state.violations.length}/${state.maxViolations})`
+          : "HỢP LỆ (0 vi phạm)";
+
+      const text = [
+        `PHIẾU KẾT QUẢ THI TRẮC NGHIỆM TIN HỌC 7 (AI CAMERA + CHỐNG GIAN LẬN)`,
+        `- Thí sinh: ${state.studentName} | Lớp: ${state.studentClass}`,
+        `- Mã đề xáo: ${state.examCode}`,
+        `- Điểm số: ${score}/10 (${correct}/${total} câu đúng)`,
+        `- Thời gian làm bài: ${spent}`,
+        `- AI Camera: ${state.optAiCamera ? "Bật (" + state.snapshots.length + " ảnh bằng chứng)" : "Tắt"} | VM: ${state.envAudit.isSuspectedVM ? "NGHI NGỜ" : "Máy thật"}`,
+        `- Giám sát hành vi: ${status}`
+      ].join("\n");
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("Đã sao chép phiếu điểm vào bộ nhớ tạm!", "success");
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Đã sao chép phiếu điểm vào bộ nhớ tạm!", "success");
+      } catch (e) {
+        showToast("Không thể sao chép tự động, vui lòng chụp màn hình kết quả.", "danger");
+      }
+      ta.remove();
+    }
+
+    // =========================================================================
+    // GẮN SỰ KIỆN CHO CÁC NÚT ĐIỀU KHIỂN
+    // =========================================================================
+    document.getElementById("btn-test-camera").addEventListener("click", initCameraAndAI);
+    document.getElementById("btn-start-exam").addEventListener("click", startExam);
+    document.getElementById("btn-prev-q").addEventListener("click", () => goToQuestion(state.currentIdx - 1));
+    document.getElementById("btn-next-q").addEventListener("click", () => goToQuestion(state.currentIdx + 1));
+    document.getElementById("btn-flag-question").addEventListener("click", toggleFlag);
+    document.getElementById("btn-open-submit").addEventListener("click", openSubmitModal);
+    document.getElementById("btn-cancel-submit").addEventListener("click", () => {
+      document.getElementById("modal-submit").classList.add("hidden");
+    });
+    document.getElementById("btn-confirm-submit").addEventListener("click", () => finishExam(""));
+    document.getElementById("btn-enter-fullscreen").addEventListener("click", tryEnterFullscreen);
+    document.getElementById("btn-fix-split-fullscreen").addEventListener("click", tryEnterFullscreen);
+
+    document.getElementById("btn-ack-cheat").addEventListener("click", () => {
+      document.getElementById("modal-cheat").classList.add("hidden");
+      if (document.getElementById("modal-split-lock").classList.contains("hidden")) {
+        document.body.classList.remove("privacy-blur");
+      }
+      if (state.enteredFullscreen && !document.fullscreenElement) {
+        tryEnterFullscreen();
+      }
+    });
+
+    document.getElementById("btn-toggle-sound").addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      const icon = document.getElementById("icon-sound");
+      icon.setAttribute("data-lucide", state.soundEnabled ? "volume-2" : "volume-x");
+      if (window.lucide) window.lucide.createIcons();
+      showToast(state.soundEnabled ? "Đã bật còi cảnh báo" : "Đã tắt còi cảnh báo");
+    });
+
+    document.getElementById("btn-copy-report").addEventListener("click", copyResultReport);
+
+    document.getElementById("btn-retry-exam").addEventListener("click", () => {
+      state.phase = "start";
+      document.getElementById("screen-result").classList.add("hidden");
+      document.getElementById("screen-start").classList.remove("hidden");
+      const btn = document.getElementById("btn-test-camera");
+      btn.innerHTML = `<i data-lucide="video" class="w-3.5 h-3.5"></i><span>Bật Camera &amp; Nạp AI Soi Ngay</span>`;
+      const pill = document.getElementById("ai-model-pill");
+      pill.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700";
+      pill.textContent = "Chưa bật";
+      scanEnvironment();
+      if (window.lucide) window.lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    document.querySelectorAll("#review-filters .filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.reviewFilter = btn.dataset.filter;
+        updateFilterButtons();
+        renderReviewList();
+      });
+    });
+
+    (function init() {
+      try {
+        const savedName = localStorage.getItem("tin7_student_name");
+        const savedClass = localStorage.getItem("tin7_student_class");
+        if (savedName) document.getElementById("input-name").value = savedName;
+        if (savedClass) document.getElementById("input-class").value = savedClass;
+      } catch (e) {}
+      scanEnvironment();
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
